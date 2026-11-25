@@ -13,8 +13,12 @@ final class LinkMenu {
     interface Listener { void choose(Choice choice); }
 
     static boolean show(Activity activity, Point touch, Listener listener) {
+        return show(activity, null, touch, listener);
+    }
+
+    static boolean show(Activity activity, View sender, Point touch, Listener listener) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
-        View decor = activity.getWindow().getDecorView();
+        View decor = sender == null ? activity.getWindow().getDecorView() : sender.getRootView();
         if (!(decor instanceof FrameLayout) || !decor.isAttachedToWindow()
                 || !decor.hasWindowFocus()) return false;
 
