@@ -2,7 +2,9 @@ package dev.local.linkchoice;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -23,6 +25,35 @@ public final class BrowserActivity extends Activity {
 
     private static Intent view(Uri uri) {
         return new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+    }
+
+    static Intent defaultBrowser(Context caller, Uri address) {
+        Intent open = view(address);
+        Intent probe = view(Uri.parse(address.getScheme() + "://browser-check.invalid/"));
+        ResolveInfo app = caller.getPackageManager().resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY);
+        if (app != null && app.activityInfo != null && app.activityInfo.exported && app.match != 0) {
+            return open.setComponent(new ComponentName(app.activityInfo.packageName, app.activityInfo.name));
+        }
+        // Let Android resolve the browser even when the caller cannot enumerate installed apps.
+        // The selector controls resolution; the browser receives the real URL in the outer intent.
+        open.setSelector(probe);
+        return open;
+    }
+
+    static void openDefault(Activity source, Uri address) {
+        if (WebRoute.QQ.equals(source.getPackageName())) {
+            // The menu choice is the user gesture. Ask Android to deliver that one browser launch.
+            Intent open = defaultBrowser(source, address).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent selected = PendingIntent.getActivity(source, 0, open,
+                    PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            try {
+                selected.send();
+            } catch (PendingIntent.CanceledException canceled) {
+                source.startActivity(open);
+            }
+        } else {
+            source.startActivity(defaultBrowser(source, address));
+        }
     }
 
     @Override protected void onCreate(Bundle state) {

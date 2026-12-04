@@ -36,7 +36,7 @@ final class LinkSpans {
             try { hook(Class.forName(name, false, loader)); }
             catch (ClassNotFoundException | LinkageError ignored) { }
         }
-        XposedBridge.log("LinkChoice 1.0.1: " + pkg + " link callbacks=" + hooks.size());
+        XposedBridge.log("LinkChoice 1.0.0: " + pkg + " link callbacks=" + hooks.size());
     }
 
     // Discover the actual implementation from the tapped text on versions that rename spans.

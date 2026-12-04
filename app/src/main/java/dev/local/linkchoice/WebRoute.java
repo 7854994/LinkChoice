@@ -6,6 +6,20 @@ import android.net.Uri;
 import java.util.Locale;
 
 final class WebRoute {
+    static final String WECHAT = "com.tencent.mm";
+    static final String QQ = "com.tencent.mobileqq";
+
+    static boolean wechatArticle(Uri uri) {
+        if (uri == null || !"mp.weixin.qq.com".equalsIgnoreCase(uri.getHost())) return false;
+        String path = uri.getPath();
+        return path != null && (path.equals("/s") || path.startsWith("/s/")
+                || path.equals("/mp/appmsg/show") || path.equals("/mp/appmsgalbum"));
+    }
+
+    static boolean articlePage(ComponentName target) {
+        if (target == null || !WECHAT.equals(target.getPackageName())) return false;
+        return target.getClassName().startsWith(WECHAT + ".plugin.brandservice.ui.timeline.preload.ui.TmplWebView");
+    }
     private static final String[] URL_KEYS = {
         "rawUrl", "url", "web_url", "webUrl", "webview_url", "targetUrl", "target_url", "loadUrl"
     };
@@ -25,7 +39,7 @@ final class WebRoute {
 
     static Uri read(String hostPackage, Intent intent) {
         ComponentName target = intent.getComponent();
-        if (target == null || !hostPackage.equals(target.getPackageName())) return null;
+        if (target == null || !hostPackage.equals(target.getPackageName()) || articlePage(target)) return null;
         String className = target.getClassName();
         String page = className.substring(className.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         if (!(page.contains("webview") || page.contains("browser")
