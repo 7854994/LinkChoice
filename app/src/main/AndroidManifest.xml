@@ -15,8 +15,15 @@
         android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.Dialog.Alert">
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposedminversion" android:value="82" />
-        <meta-data android:name="xposeddescription" android:value="点按网页链接时，选择内置打开或使用默认浏览器。" />
+        <meta-data android:name="xposeddescription" android:value="点按网页链接，选择内置打开、默认浏览器打开或复制链接。" />
         <meta-data android:name="xposedscope" android:resource="@array/recommended_scope" />
+        <activity android:name=".MainActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
         <activity android:name=".BrowserActivity" android:exported="true"
             android:theme="@style/RelayTheme"
             android:excludeFromRecents="true" android:taskAffinity="" />

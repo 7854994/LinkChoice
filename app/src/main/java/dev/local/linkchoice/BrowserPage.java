@@ -8,6 +8,7 @@ import android.graphics.Point;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
@@ -23,6 +24,8 @@ final class BrowserPage {
     private final WeakHashMap<Activity, Intent> scheduled = new WeakHashMap<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static final String DELEGATE = WebRoute.QQ + ".activity.QQBrowserDelegationActivity";
+    private static final int QQ_INTERNAL_CHOICE = 0x6c430103;
+    private final ThreadLocal<Intent> creatingDelegate = new ThreadLocal<>();
 
     BrowserPage(String host) { this.host = host; }
 
@@ -30,6 +33,32 @@ final class BrowserPage {
 
     static boolean delegate(Activity a) {
         return a != null && DELEGATE.equals(a.getComponentName().getClassName());
+    }
+
+    static void rememberQqInternal(Activity chat) {
+        if (WebRoute.QQ.equals(chat.getPackageName()))
+            chat.getWindow().getDecorView().setTag(QQ_INTERNAL_CHOICE, SystemClock.uptimeMillis() + 6000);
+    }
+
+    static void clearQqInternal(Activity chat) {
+        if (WebRoute.QQ.equals(chat.getPackageName()))
+            chat.getWindow().getDecorView().setTag(QQ_INTERNAL_CHOICE, null);
+    }
+
+    // QQ may add a scheme, wrap the address or pass it only to the destination process.
+    // Bind the decision to one chat gesture and the next known QQ browser launch.
+    static void markQqLaunch(Activity chat, Intent target) {
+        ComponentName to = target.getComponent();
+        if (chat == null || to == null || !WebRoute.QQ.equals(to.getPackageName())
+                || !WebRoute.QQ.equals(chat.getPackageName())) return;
+        String type = to.getClassName();
+        if (!type.equals(DELEGATE) && !type.equals(WebRoute.QQ + ".activity.QQBrowserActivity")
+                && !type.equals(WebRoute.QQ + ".activity.QQBrowserActivityInMain")) return;
+        View root = chat.getWindow().getDecorView();
+        Object expires = root.getTag(QQ_INTERNAL_CHOICE);
+        if (!(expires instanceof Long)) return;
+        root.setTag(QQ_INTERNAL_CHOICE, null);
+        if (SystemClock.uptimeMillis() <= (Long) expires) target.putExtra(INTERNAL, true);
     }
 
     private boolean browser(ComponentName target) {
@@ -44,6 +73,22 @@ final class BrowserPage {
     }
 
     void install(LinkHook owner) {
+        if (WebRoute.QQ.equals(host)) {
+            // The delegation Activity can forward using an application context from onCreate.
+            XC_MethodHook forwarding = new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    Activity a = (Activity) call.args[0];
+                    if (!delegate(a)) return;
+                    Intent incoming = call.args[1] instanceof Intent ? (Intent) call.args[1] : a.getIntent();
+                    creatingDelegate.set(incoming);
+                }
+                @Override protected void afterHookedMethod(MethodHookParam call) {
+                    if (delegate((Activity) call.args[0])) creatingDelegate.remove();
+                }
+            };
+            XposedBridge.hookAllMethods(Instrumentation.class, "callActivityOnCreate", forwarding);
+            XposedBridge.hookAllMethods(Instrumentation.class, "callActivityOnNewIntent", forwarding);
+        }
         XposedBridge.hookAllMethods(Instrumentation.class, "execStartActivity", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) {
                 Activity from = null;
@@ -55,8 +100,9 @@ final class BrowserPage {
                 if (target == null || target.getComponent() == null) return;
                 ComponentName to = target.getComponent();
                 if (!host.equals(to.getPackageName()) || !(browser(to) || DELEGATE.equals(to.getClassName()))) return;
-                if (delegate(from)) {
-                    Intent prior = from.getIntent();
+                Intent forwarding = creatingDelegate.get();
+                if (delegate(from) || forwarding != null) {
+                    Intent prior = forwarding != null ? forwarding : from.getIntent();
                     if (prior != null) {
                         if (prior.getBooleanExtra(INTERNAL, false)) target.putExtra(INTERNAL, true);
                         if (prior.hasExtra(X)) {
@@ -65,6 +111,7 @@ final class BrowserPage {
                         }
                     }
                 } else {
+                    if (WebRoute.QQ.equals(host)) markQqLaunch(from != null ? from : owner.lastTouchedActivity(), target);
                     Point tap = owner.recentTap();
                     if (tap != null) {
                         target.putExtra(X, tap.x);
@@ -135,15 +182,15 @@ final class BrowserPage {
                     }
                 })) {
                     intent.putExtra(INTERNAL, true);
-                    XposedBridge.log("LinkChoice 1.0.0: menu " + host + " browser");
+                    XposedBridge.log("LinkChoice 1.1.1: menu " + host + " browser");
                     return;
                 }
             }
             if (attempt < 16) ui.postDelayed(() -> offer(a, intent, attempt + 1), 250);
-            else XposedBridge.log("LinkChoice 1.0.0: " + host + " browser no menu focus=" + root.hasWindowFocus()
+            else XposedBridge.log("LinkChoice 1.1.1: " + host + " browser no menu focus=" + root.hasWindowFocus()
                     + " url=" + (address != null));
         } catch (RuntimeException ignored) {
-            XposedBridge.log("LinkChoice 1.0.0: browser read failed " + ignored.getClass().getSimpleName());
+            XposedBridge.log("LinkChoice 1.1.1: browser read failed " + ignored.getClass().getSimpleName());
         }
     }
 

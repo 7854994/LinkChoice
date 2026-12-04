@@ -7,8 +7,8 @@ android {
         applicationId 'dev.local.linkchoice'
         minSdk 27
         targetSdk 35
-        versionCode 9
-        versionName '1.0.0'
+        versionCode 11
+        versionName '1.1.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

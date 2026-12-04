@@ -25,6 +25,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public final class LinkHook implements IXposedHookLoadPackage {
     private WeakReference<Activity> touched = new WeakReference<>(null);
     private long touchedAt;
+    private long lastDown;
     private Point point;
     private final ThreadLocal<Intent> replaying = new ThreadLocal<>();
     private Uri internalUrl;
@@ -36,13 +37,14 @@ public final class LinkHook implements IXposedHookLoadPackage {
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam app) {
         if (!app.isFirstApplication || "android".equals(app.packageName)
                 || BrowserActivity.PACKAGE.equals(app.packageName)) return;
-        XposedBridge.log("LinkChoice 1.0.0: loaded " + app.processName);
+        XposedBridge.log("LinkChoice 1.1.1: loaded " + app.processName);
         if (WebRoute.QQ.equals(app.packageName) && WebRoute.QQ.equals(app.processName)) qqWarmup = new QqWebWarmup();
         LinkSpans spans = new LinkSpans(this);
         XposedHelpers.findAndHookMethod(Application.class, "attach", Context.class, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam call) {
                 Context host = (Context) call.args[0];
                 spans.install(host.getPackageName(), host.getClassLoader());
+                if (WebRoute.TELEGRAM.equals(host.getPackageName())) TelegramLinks.install(host, LinkHook.this);
             }
         });
         spans.watchTextClicks();
@@ -55,6 +57,8 @@ public final class LinkHook implements IXposedHookLoadPackage {
                         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_DOWN) {
                             Activity activity = (Activity) call.thisObject;
                             if (action == MotionEvent.ACTION_DOWN) {
+                                if (WebRoute.QQ.equals(app.packageName)) BrowserPage.clearQqInternal(activity);
+                                lastDown = e.getDownTime();
                                 internalUrl = null;
                                 LinkMenu.onTouchDown(activity, e.getDownTime());
                             }
@@ -81,7 +85,7 @@ public final class LinkHook implements IXposedHookLoadPackage {
     private void match(String route) {
         if (!loggedMatch) {
             loggedMatch = true;
-            XposedBridge.log("LinkChoice 1.0.0: menu " + route);
+            XposedBridge.log("LinkChoice 1.1.1: menu " + route);
         }
     }
 
@@ -90,6 +94,7 @@ public final class LinkHook implements IXposedHookLoadPackage {
     }
 
     Activity lastTouchedActivity() { return touched.get(); }
+    long lastDownTime() { return lastDown; }
 
     void afterResume(Activity activity) {
         if (qqWarmup != null) qqWarmup.afterHomeResume(activity);
@@ -101,9 +106,13 @@ public final class LinkHook implements IXposedHookLoadPackage {
                 && internalUrl.equals(WebRoute.read(target.getComponent().getPackageName(), target));
     }
 
+    boolean continuing(Uri url) {
+        return resumingSpan || url.equals(internalUrl) && SystemClock.uptimeMillis() <= internalUntil;
+    }
+
     boolean chooseSpan(View view, Uri url, Runnable internal) {
         if (resumingSpan || url == null || Looper.myLooper() != Looper.getMainLooper()) return false;
-        if (WebRoute.WECHAT.equals(view.getContext().getPackageName()) && WebRoute.wechatArticle(url)) return false;
+        if (WebRoute.keepInApp(view.getContext().getPackageName(), url)) return false;
         Context ctx = view.getContext();
         while (!(ctx instanceof Activity) && ctx instanceof ContextWrapper) {
             Context next = ((ContextWrapper) ctx).getBaseContext();
@@ -119,6 +128,7 @@ public final class LinkHook implements IXposedHookLoadPackage {
                 if (choice == LinkMenu.Choice.EXTERNAL) {
                     BrowserActivity.openDefault(activity, url);
                 } else if (choice == LinkMenu.Choice.INTERNAL) {
+                    BrowserPage.rememberQqInternal(activity);
                     internalUrl = url;
                     internalUntil = SystemClock.uptimeMillis() + 3500;
                     resumingSpan = true;
@@ -149,9 +159,10 @@ public final class LinkHook implements IXposedHookLoadPackage {
                 if (activity == null || BrowserPage.delegate(activity)) return;
 
                 try {
+                    if (WebRoute.QQ.equals(context.getPackageName())) BrowserPage.markQqLaunch(activity, original);
                     if (BrowserPage.supports(context.getPackageName()) && original.getBooleanExtra(BrowserPage.INTERNAL, false)) return;
                     Uri url = WebRoute.read(context.getPackageName(), original);
-                    if (url == null || (WebRoute.WECHAT.equals(context.getPackageName()) && WebRoute.wechatArticle(url))) return;
+                    if (url == null || WebRoute.keepInApp(context.getPackageName(), url)) return;
                     if (url.equals(internalUrl) && SystemClock.uptimeMillis() <= internalUntil) {
                         if (BrowserPage.supports(context.getPackageName())) original.putExtra(BrowserPage.INTERNAL, true);
                         internalUrl = null;
@@ -160,7 +171,11 @@ public final class LinkHook implements IXposedHookLoadPackage {
                     Point position = recentTouch && touched.get() == activity ? point : null;
                     Member method = call.method;
                     Object[] args = call.args.clone();
-                    args[intentIndex] = new Intent(original);
+                    Intent resumed = new Intent(original);
+                    String data = original.getDataString();
+                    if (Intent.ACTION_VIEW.equals(original.getAction()) && data != null
+                            && data.regionMatches(true, 0, "www.", 0, 4)) resumed.setDataAndType(url, original.getType());
+                    args[intentIndex] = resumed;
                     if (LinkMenu.show(activity, position, url, choice -> {
                         boolean wantsResult = requestIndex >= 0 && (int) args[requestIndex] >= 0;
                         if (choice == LinkMenu.Choice.INTERNAL && BrowserPage.supports(context.getPackageName())) {

@@ -1,8 +1,8 @@
 # LinkChoice · 链接打开方式
 
-在 QQ 或微信里轻点网页链接，在链接旁选择「内置打开」「默认浏览器打开」或「复制链接」。每次点按都可以重新选择，微信公众号文章照常在微信内阅读。
+在所选应用里点按网页链接，从链接旁的菜单选择「内置打开」「默认浏览器打开」或「复制链接」。支持 QQ、微信、酷安和官方 Telegram 的常用链接入口。
 
-**[下载最新版 APK](https://github.com/7854994/LinkChoice/releases/latest/download/LinkChoice-1.0.0.apk)** · [查看版本说明](https://github.com/7854994/LinkChoice/releases/latest)
+[下载 1.1.1 安装包](https://github.com/lp9258/LinkChoice/releases/download/v1.1.1/LinkChoice-1.1.1.apk) · [版本说明](https://github.com/lp9258/LinkChoice/releases/tag/v1.1.1)
 
 ## 安装与启用
 
@@ -10,7 +10,8 @@
 
 1. 下载并安装 APK。已装过同签名测试版的用户可以覆盖安装。
 2. 打开 LSPosed 管理器，在「模块」里启用「链接打开方式」。
-3. 勾选 QQ（`com.tencent.mobileqq`）和微信（`com.tencent.mm`），然后强行停止并重新打开这两个应用。这是默认推荐的作用域，也可以手动添加其他应用。
+3. 勾选要使用的应用，强行停止并重新打开该应用。默认推荐 QQ 和微信，酷安、Telegram（`org.telegram.messenger`）和其他应用可手动勾选。
+4. 在模块作用域页轻点右下角的启动按钮，打开 LinkChoice 主页。点按示例网址可以试用三项菜单，主页也列出了当前识别规则。
 
 ## 点链接时会发生什么
 
@@ -24,17 +25,19 @@
 
 ## 支持范围
 
-- **普通网页**支持可识别的 HTTP 和 HTTPS 链接。部分入口会先进入应用的网页窗口，再显示菜单。
+- **普通网页**支持 HTTP、HTTPS 和直接以 `www.` 开头的网址。在作用域应用向点击回调提供网址时，菜单会在打开网页之前出现。`www.` 形式默认补全为 HTTPS，保留端口、路径、查询参数和片段。只在网页打开后才提供网址的入口仍依赖应用适配。
+- **Telegram** 内的 `t.me` 及其子域名继续交由 Telegram 处理，普通网页显示菜单。官方 Android 版 13.4.4 的聊天浏览器入口已适配。
 - **公众号文章**的常见网址和文章卡片会直接在微信中打开。小程序和文件沿用应用原来的打开方式。
 - **QQ 首次打开网页**时，模块会尝试提前准备 QQ 的网页进程，以缩短选择「内置打开」后的等待。预热时不会传入聊天网址，系统省电或内存紧张时会跳过。
+- **QQ 的内置打开**会将本次选择传递给内置网页窗口。点击 `www.` 链接并选「内置打开」后，同一次跳转只显示一次菜单。
 - **其他应用**能否使用，取决于应用打开网页的方式。模块不保存网址或打开方式记录。
 
-真机验证环境为 Android 17、QQ 9.3.90、微信 8.0.80。
+已在 Android 17 上使用。QQ 9.3.90、微信 8.0.80 和酷安的原有打开流程已有用户实测反馈。
 
 ## 从源码构建
 
 项目使用 JDK 17、Android SDK 35 和 Build Tools 35.0.0。可以用 Android Studio 打开项目，也可以使用 Python 脚本构建签名 APK。使用自己的签名文件，将口令放入环境变量 `LINKCHOICE_KEY_PASSWORD`。
 
 ```text
-python build_local.py --android-jar <android.jar路径> --build-tools <Build-Tools目录> --jdk <JDK目录> --keystore <签名文件> --alias <密钥别名> --output LinkChoice-1.0.0.apk
+python build_local.py --android-jar <android.jar路径> --build-tools <Build-Tools目录> --jdk <JDK目录> --keystore <签名文件> --alias <密钥别名> --output LinkChoice-1.1.1.apk
 ```
